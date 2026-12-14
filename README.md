@@ -63,13 +63,13 @@ Open http://localhost:3000.
 
 ## Photo booth and strip editor
 
-`/` and `/booth` both render `components/booth/PhotoBooth.tsx`. On a secure origin (HTTPS, or `localhost`), enable the camera and press **Take Photos**. The camera moves to a centred capture screen, then the strip editor opens.
+`/` is the landing page. `/booth` renders `components/booth/PhotoBooth.tsx`. On a secure origin (HTTPS, or `localhost`), enable the camera and press **Take Photos**. The camera moves to a centred capture screen, then the strip editor opens.
 
 - **Frame:** themes, background and border colours, layout, frame style, frame size, spacing, padding, corners, caption.
 - **Decorate:** stickers, shapes and text that can be dragged, resized, rotated and deleted.
 - **Photos:** reorder, hide, retake, filter and adjust individual photos.
 - **Download:** a PNG drawn by the same renderer as the preview (`editor/render.ts`).
-- **Live video:** MP4 when the browser supports recording it, otherwise WebM. It is the original recording, without edits or retakes, and not an Apple Live Photo.
+- **Live Photo:** the same layout and edits with a moving clip in each frame (`editor/live.ts`). MP4 or WebM, not an Apple Live Photo.
 
 Everything happens in the browser. Nothing is uploaded, and edits are lost if the page is reloaded.
 

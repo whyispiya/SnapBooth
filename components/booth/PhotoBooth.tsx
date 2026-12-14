@@ -4,9 +4,9 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, Camera, RefreshCw, Video, Wand2, X } from "lucide-react";
 import StripEditor, { type EditorTab } from "./editor/StripEditor";
-import { saveBlob } from "./editor/exportStrip";
+import { startSampler } from "./editor/live";
 import { DEFAULT_DESIGN, NEUTRAL_ADJUSTMENTS, PHOTO_RATIO } from "./presets";
-import type { Decoration, Design, FrameSize, Photo } from "./types";
+import type { Decoration, Design, FrameSize, Layout, Photo } from "./types";
 import "./booth.css";
 
 type View = "booth" | "capture" | "editor";
@@ -24,7 +24,7 @@ const EXIT_MS = 300;
 export default function PhotoBooth() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const recorderRef = useRef<MediaRecorder | null>(null);
+  const samplerRef = useRef<ReturnType<typeof startSampler> | null>(null);
   const cancelButtonRef = useRef<HTMLButtonElement>(null);
   /** Bumped to abandon whatever capture is in flight. */
   const runRef = useRef(0);
@@ -40,9 +40,6 @@ export default function PhotoBooth() {
   const [cameraReady, setCameraReady] = useState(false);
   const [status, setStatus] = useState("Allow camera access to start your session.");
   const [error, setError] = useState("");
-  const [liveBlob, setLiveBlob] = useState<Blob | null>(null);
-  const [liveUnavailable, setLiveUnavailable] = useState(false);
-
   // Adjustable settings
   const [shotCount, setShotCount] = useState(4);
   const [timerSeconds, setTimerSeconds] = useState(3);
@@ -55,12 +52,9 @@ export default function PhotoBooth() {
 
   const immersive = view === "capture";
 
-  const stopRecorder = useCallback((discard: boolean) => {
-    const recorder = recorderRef.current;
-    if (!recorder) return;
-    if (discard) recorder.onstop = null;
-    if (recorder.state === "recording") recorder.stop();
-    recorderRef.current = null;
+  const stopSampler = useCallback(() => {
+    void samplerRef.current?.();
+    samplerRef.current = null;
   }, []);
 
   useEffect(() => {
@@ -69,11 +63,11 @@ export default function PhotoBooth() {
       mountedRef.current = false;
       // eslint-disable-next-line react-hooks/exhaustive-deps -- a run counter, not a DOM ref
       runRef.current++;
-      stopRecorder(true);
+      stopSampler();
       streamRef.current?.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
     };
-  }, [stopRecorder]);
+  }, [stopSampler]);
 
   async function enableCamera() {
     setError("");
@@ -129,6 +123,7 @@ export default function PhotoBooth() {
   async function countdownAndShoot(run: number) {
     for (let number = timerSeconds; number >= 1; number--) {
       setCountdown(number);
+      if (number === 2 && videoRef.current) samplerRef.current = startSampler(videoRef.current);
       await wait(1000);
       if (run !== runRef.current) return null;
     }
@@ -140,33 +135,12 @@ export default function PhotoBooth() {
       return null;
     }
     setFlash((value) => value + 1);
-    return photo;
-  }
-
-  function startVideoRecording() {
-    const stream = streamRef.current;
-    if (!stream || typeof MediaRecorder === "undefined") return false;
-    const mimeType = ["video/mp4;codecs=h264", "video/webm;codecs=vp9", "video/webm"]
-      .find((type) => MediaRecorder.isTypeSupported(type));
-    try {
-      const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
-      const chunks: Blob[] = [];
-      recorder.ondataavailable = (event) => {
-        if (event.data.size > 0) chunks.push(event.data);
-      };
-      recorder.onstop = () => {
-        if (chunks.length === 0) {
-          setLiveUnavailable(true);
-          return;
-        }
-        setLiveBlob(new Blob(chunks, { type: recorder.mimeType || chunks[0].type || "video/webm" }));
-      };
-      recorder.start(250);
-      recorderRef.current = recorder;
-      return true;
-    } catch {
-      return false;
-    }
+    // Keep filming briefly after the shutter.
+    await wait(500);
+    const clip = (await samplerRef.current?.()) ?? [];
+    samplerRef.current = null;
+    if (run !== runRef.current || !clip.length) return null;
+    return { src: photo, clip };
   }
 
   function openCapture(origin: "booth" | "editor", next: Capture) {
@@ -192,7 +166,7 @@ export default function PhotoBooth() {
 
   function cancelCapture() {
     const run = ++runRef.current;
-    stopRecorder(true);
+    stopSampler();
     setCountdown(null);
     setStatus("Photo session cancelled.");
     void leaveCapture(run, originRef.current);
@@ -202,25 +176,21 @@ export default function PhotoBooth() {
     if (!streamRef.current || immersive) return;
     const run = openCapture("booth", { current: 0, total: shotCount, retake: false, shots: [], done: false });
     void videoRef.current?.play().catch(() => {});
-    const recording = startVideoRecording();
-    const taken: string[] = [];
+    const taken: { src: string; clip: ImageBitmap[] }[] = [];
 
     for (let index = 0; index < shotCount; index++) {
       setCapture((current) => ({ ...current, current: index }));
       const photo = await countdownAndShoot(run);
       if (!photo) return;
       taken.push(photo);
-      setCapture((current) => ({ ...current, shots: [...taken] }));
-      await wait(800);
+      setCapture((current) => ({ ...current, shots: taken.map((shot) => shot.src) }));
+      await wait(300);
       if (run !== runRef.current) return;
     }
 
     // Only now replace the previous session, so cancelling keeps it intact.
     const session = Date.now();
-    setPhotos(taken.map((src, index) => ({ ...NEUTRAL_ADJUSTMENTS, id: `${session}-${index}`, src, included: true })));
-    setLiveBlob(null);
-    setLiveUnavailable(!recording);
-    stopRecorder(false);
+    setPhotos(taken.map((shot, index) => ({ ...NEUTRAL_ADJUSTMENTS, ...shot, id: `${session}-${index}`, included: true })));
     setEditorTab("frame");
     setStatus("Your photo session is complete!");
     setCapture((current) => ({ ...current, done: true }));
@@ -246,9 +216,9 @@ export default function PhotoBooth() {
       if (run !== runRef.current) return;
     }
 
-    const src = await countdownAndShoot(run);
-    if (!src) return;
-    setPhotos((current) => current.map((photo) => (photo.id === id ? { ...photo, src, included: true } : photo)));
+    const shot = await countdownAndShoot(run);
+    if (!shot) return;
+    setPhotos((current) => current.map((photo) => (photo.id === id ? { ...photo, ...shot, included: true } : photo)));
     setCapture((current) => ({ ...current, done: true }));
     await wait(700);
     if (run === runRef.current) await leaveCapture(run, "editor");
@@ -276,13 +246,7 @@ export default function PhotoBooth() {
   function changeShotCount(value: number) {
     setShotCount(value);
     setPhotos([]);
-    setLiveBlob(null);
     setStatus("Settings updated. Start a new session!");
-  }
-
-  function downloadLive() {
-    if (!liveBlob) return;
-    saveBlob(liveBlob, liveBlob.type.includes("mp4") ? "snapbooth-live-moment.mp4" : "snapbooth-live-moment.webm");
   }
 
   return (
@@ -393,6 +357,14 @@ export default function PhotoBooth() {
             <div className="booth-settings">
               <h3>Customize your session</h3>
               <div className="setting-row">
+                <label htmlFor="grid-layout">Grid layout</label>
+                <select id="grid-layout" value={design.layout} onChange={(event) => setDesign((current) => ({ ...current, layout: event.target.value as Layout }))}>
+                  <option value="strip">Vertical strip</option>
+                  <option value="grid">Grid, 2 across</option>
+                  <option value="row">Side by side</option>
+                </select>
+              </div>
+              <div className="setting-row">
                 <label htmlFor="shot-count">Number of frames</label>
                 <select id="shot-count" value={shotCount} onChange={(event) => changeShotCount(Number(event.target.value))}>
                   {[2, 3, 4, 5, 6].map((number) => <option key={number} value={number}>{number} frames</option>)}
@@ -451,9 +423,6 @@ export default function PhotoBooth() {
           setDecorations={setDecorations}
           tab={editorTab}
           setTab={setEditorTab}
-          liveBlob={liveBlob}
-          liveUnavailable={liveUnavailable}
-          onDownloadLive={downloadLive}
           onBack={() => setView("booth")}
           onRetake={retakePhoto}
           cameraError={error}
@@ -461,8 +430,7 @@ export default function PhotoBooth() {
       )}
 
       <p className="booth-disclaimer">
-        Live moment downloads are MP4 when your browser supports it, otherwise WebM. They are short
-        videos, not Apple-native Live Photos.
+        Live Photos are short looping videos (MP4 or WebM), not Apple-native Live Photos.
       </p>
     </main>
   );

@@ -3,10 +3,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Maximize2, Minimize2, RotateCw, X } from "lucide-react";
 import type { Decoration, Design, Photo } from "../types";
+import { createPainter, FPS } from "./live";
 import { computeLayout } from "./layout";
 import { measureDecoration, renderStrip } from "./render";
 
 type Props = {
+  live: boolean;
   photos: Photo[];
   processed: Map<string, HTMLCanvasElement>;
   design: Design;
@@ -36,7 +38,7 @@ const clamp = (value: number, min: number, max: number) => Math.min(max, Math.ma
 const STAGE_PADDING = 28;
 
 export default function StripPreview(props: Props) {
-  const { photos, processed, design, decorations } = props;
+  const { live, photos, processed, design, decorations } = props;
   const stageRef = useRef<HTMLDivElement>(null);
   const stripRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -73,8 +75,13 @@ export default function StripPreview(props: Props) {
     canvas.width = Math.round(layout.width * k * ratio);
     canvas.height = Math.round(layout.height * k * ratio);
     const images = photos.map((photo) => processed.get(photo.id) as HTMLCanvasElement);
-    renderStrip(context, design, layout, images, decorations, canvas.width / layout.width);
-  }, [photos, processed, design, decorations, layout, k]);
+    const paint = live ? createPainter(photos) : null;
+    const draw = () => renderStrip(context, design, layout, paint ? paint(Math.floor((performance.now() * FPS) / 1000)) : images, decorations, canvas.width / layout.width);
+    draw();
+    if (!live) return;
+    const timer = setInterval(draw, 1000 / FPS);
+    return () => clearInterval(timer);
+  }, [live, photos, processed, design, decorations, layout, k]);
 
   // Text metrics need a canvas context to size the drag boxes.
   const measureContext = useMemo(

@@ -15,6 +15,8 @@ export type Adjustments = {
 export type Photo = Adjustments & {
   id: string;
   src: string;
+  /** Short mirrored, cropped moment around the shutter. */
+  clip: ImageBitmap[];
   included: boolean;
 };
 

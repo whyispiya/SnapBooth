@@ -56,6 +56,22 @@ const FILTER_MATRICES: Record<FilterName, Matrix> = {
 
 const cache = new WeakMap<HTMLImageElement, { key: string; canvas: HTMLCanvasElement }>();
 
+export function applyAdjustments(context: CanvasRenderingContext2D, adjust: Adjustments) {
+  const { width, height } = context.canvas;
+  let m = then(FILTER_MATRICES[adjust.filter], scale(adjust.brightness / 100));
+  m = then(then(m, contrast(adjust.contrast / 100)), saturate(adjust.saturation / 100));
+  if (!m.some((value, i) => Math.abs(value - IDENTITY[i]) > 1e-6)) return;
+  const pixels = context.getImageData(0, 0, width, height);
+  const data = pixels.data;
+  for (let i = 0; i < data.length; i += 4) {
+    const r = data[i], g = data[i + 1], b = data[i + 2];
+    data[i] = m[0] * r + m[1] * g + m[2] * b + m[3];
+    data[i + 1] = m[4] * r + m[5] * g + m[6] * b + m[7];
+    data[i + 2] = m[8] * r + m[9] * g + m[10] * b + m[11];
+  }
+  context.putImageData(pixels, 0, 0);
+}
+
 /** Crops a photo to the strip's aspect ratio and applies its adjustments. */
 export function processPhoto(image: HTMLImageElement, adjust: Adjustments): HTMLCanvasElement {
   const { filter, brightness, contrast: con, saturation } = adjust;
@@ -80,24 +96,7 @@ export function processPhoto(image: HTMLImageElement, adjust: Adjustments): HTML
     0, 0, canvas.width, canvas.height
   );
 
-  let m = FILTER_MATRICES[filter];
-  m = then(m, scale(brightness / 100));
-  m = then(m, contrast(con / 100));
-  m = then(m, saturate(saturation / 100));
-
-  if (m.some((value, i) => Math.abs(value - IDENTITY[i]) > 1e-6)) {
-    const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
-    const data = pixels.data; // Uint8ClampedArray clamps for us.
-    for (let i = 0; i < data.length; i += 4) {
-      const r = data[i];
-      const g = data[i + 1];
-      const b = data[i + 2];
-      data[i] = m[0] * r + m[1] * g + m[2] * b + m[3];
-      data[i + 1] = m[4] * r + m[5] * g + m[6] * b + m[7];
-      data[i + 2] = m[8] * r + m[9] * g + m[10] * b + m[11];
-    }
-    context.putImageData(pixels, 0, 0);
-  }
+  applyAdjustments(context, adjust);
 
   cache.set(image, { key, canvas });
   return canvas;

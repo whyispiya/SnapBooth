@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ArrowLeft, Camera, Download, Film, Images, Palette, RotateCcw, Smile } from "lucide-react";
+import { ArrowLeft, Download, Images, Palette, RotateCcw, Smile } from "lucide-react";
 import { createDecoration, DEFAULT_DESIGN, NEUTRAL_ADJUSTMENTS, type Preset } from "../presets";
 import type { Adjustments, Decoration, Design, Photo, TextAlign } from "../types";
 import DecoratePanel from "./DecoratePanel";
 import { createStripBlob, saveBlob } from "./exportStrip";
 import FramePanel from "./FramePanel";
+import { createLiveBlob } from "./live";
 import { computeLayout } from "./layout";
 import PhotosPanel from "./PhotosPanel";
 import { measureDecoration } from "./render";
@@ -24,9 +25,6 @@ type Props = {
   setDecorations: React.Dispatch<React.SetStateAction<Decoration[]>>;
   tab: EditorTab;
   setTab: (tab: EditorTab) => void;
-  liveBlob: Blob | null;
-  liveUnavailable: boolean;
-  onDownloadLive: () => void;
   onBack: () => void;
   onRetake: (id: string) => void;
   cameraError: string;
@@ -44,6 +42,7 @@ export default function StripEditor(props: Props) {
   const [selectedPhotoId, setSelectedPhotoId] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [live, setLive] = useState(false);
   const [message, setMessage] = useState("");
 
   const processed = useProcessedPhotos(photos);
@@ -109,7 +108,8 @@ export default function StripEditor(props: Props) {
       setConfirmReset(true);
       return;
     }
-    setDesign(DEFAULT_DESIGN);
+    // The grid chosen before shooting stays.
+    setDesign(({ layout, frameSize }) => ({ ...DEFAULT_DESIGN, layout, frameSize }));
     setDecorations([]);
     setPhotos((current) =>
       [...current]
@@ -142,12 +142,17 @@ export default function StripEditor(props: Props) {
 
   async function download() {
     setExporting(true);
-    setMessage("");
+    setMessage(live ? "Recording your Live Photo. Keep this tab open." : "");
     try {
-      saveBlob(await createStripBlob(photos, design, decorations), "snapbooth-photo-strip.png");
-      setMessage("Your PNG is downloading.");
+      if (live) {
+        const blob = await createLiveBlob(photos, design, decorations);
+        saveBlob(blob, `snapbooth-live-photo.${blob.type.includes("mp4") ? "mp4" : "webm"}`);
+      } else {
+        saveBlob(await createStripBlob(photos, design, decorations), "snapbooth-photo-strip.png");
+      }
+      setMessage("Your download is ready.");
     } catch {
-      setMessage("Could not create your photo strip. Try the compact frame size, then download again.");
+      setMessage(live ? "Could not record the Live Photo. Keep this tab open and try again, or use another browser." : "Could not create your photo strip. Try the compact frame size.");
     } finally {
       setExporting(false);
     }
@@ -161,17 +166,12 @@ export default function StripEditor(props: Props) {
           <p aria-live="polite">{props.cameraError || message || "Drag stickers to move them. Drag one photo onto another to swap."}</p>
         </div>
         <div className="editor-actions">
-          <button type="button" className="secondary-button" onClick={props.onBack}><ArrowLeft size={15} /> Retake all</button>
+          <button type="button" className="secondary-button" onClick={props.onBack} disabled={exporting}><ArrowLeft size={15} /> Retake all</button>
           <button type="button" className="secondary-button" onClick={reset}><RotateCcw size={15} /> {confirmReset ? "Tap again to reset" : "Reset"}</button>
-          <button
-            type="button"
-            className="secondary-button"
-            onClick={props.onDownloadLive}
-            disabled={!props.liveBlob}
-            title="Video of your original session, without edits"
-          >
-            <Film size={15} /> {props.liveBlob ? "Save live video" : props.liveUnavailable ? "No video" : "Preparing video…"}
-          </button>
+          <div className="segmented" role="group" aria-label="Format">
+            <button type="button" aria-pressed={!live} onClick={() => setLive(false)}>Still photo</button>
+            <button type="button" aria-pressed={live} onClick={() => setLive(true)}>Live Photo</button>
+          </div>
           <button type="button" className="primary-button download-main" onClick={download} disabled={!ready || exporting}>
             <Download size={16} /> {exporting ? "Creating…" : "Download"}
           </button>
@@ -180,6 +180,7 @@ export default function StripEditor(props: Props) {
 
       <div className="editor-grid">
         <StripPreview
+          live={live}
           photos={included}
           processed={processed}
           design={design}
@@ -226,7 +227,7 @@ export default function StripEditor(props: Props) {
                 onSelect={setSelectedPhotoId}
                 onToggle={(id) => setPhotos((current) => current.map((photo) => (photo.id === id ? { ...photo, included: !photo.included } : photo)))}
                 onMove={movePhoto}
-                onRetake={(id) => { setSelectedPhotoId(id); props.onRetake(id); }}
+                onRetake={(id) => { setSelectedPhotoId(id); if (!exporting) props.onRetake(id); }}
                 onAdjust={adjustPhoto}
                 onApplyToAll={({ filter, brightness, contrast, saturation }) =>
                   setPhotos((current) => current.map((photo) => ({ ...photo, filter, brightness, contrast, saturation })))
@@ -234,9 +235,6 @@ export default function StripEditor(props: Props) {
               />
             )}
           </div>
-          <p className="panel-note">
-            <Camera size={12} /> The live video is your original recording, so edits and retakes don’t change it.
-          </p>
         </div>
       </div>
     </section>

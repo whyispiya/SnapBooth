@@ -1,0 +1,16 @@
+.landing { background: radial-gradient(circle at 10% 30%, #f8e9b055, transparent 30%), radial-gradient(circle at 85% 10%, #f4dce2, transparent 35%), var(--cream); }
+.float { position: absolute; animation: bob 6s ease-in-out infinite; transition: scale .3s; }
+.float:hover { scale: 1.05; z-index: 3; }
+.float.back { translate: -80px 10px; rotate: -15deg; animation-delay: -3s; }
+.float.front { translate: 55px 0; z-index: 2; }
+@keyframes bob { 50% { transform: translateY(-14px); } }
+.landing .template-card { color: #9b596d; padding: 24px; }
+.landing .template-card h3, .landing .step h3 { color: var(--ink); font: 500 20px Georgia, serif; margin: 14px 0 6px; }
+.landing .template-card p { color: var(--muted); font-size: 13px; margin: 0; }
+.landing .steps-grid { list-style: none; padding: 0; margin-bottom: 30px; }
+@supports (animation-timeline: view()) { .reveal { animation: rise linear both; animation-timeline: view(); animation-range: entry 0% entry 60%; } }
+@keyframes rise { from { opacity: 0; transform: translateY(30px); } }
+@media (max-width: 760px) { .float.back { translate: -55px 10px; } .float.front { translate: 40px 0; } }
+@media (min-width: 761px) and (max-width: 1000px) { .landing .template-grid { grid-template-columns: 1fr 1fr; } }
+@media (prefers-reduced-motion: reduce) { .float, .reveal { animation: none; } }
+.landing .nav-links a.nav-cta { color: #fff; }
