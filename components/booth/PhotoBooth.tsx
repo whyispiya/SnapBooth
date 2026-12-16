@@ -254,7 +254,7 @@ export default function PhotoBooth() {
       <header className="site-header" inert={immersive}>
         <Link href="/" className="brand">
           <span className="brand-mark"><Camera size={18} /></span>
-          snapbooth<span style={{ color: "#c18495" }}>.</span>
+          snapbooth
         </Link>
         <Link href="/" className="text-link">
           <ArrowLeft size={14} style={{ display: "inline", verticalAlign: "middle" }} /> Back home
@@ -263,19 +263,6 @@ export default function PhotoBooth() {
 
       {/* Stays mounted while editing so the camera element is ready for retakes. */}
       <section className="booth-layout" hidden={view === "editor"}>
-        <div className="booth-intro" inert={immersive}>
-          <span className="eyebrow"><Video size={13} /> THE PHOTO STUDIO</span>
-          <h1>Make a little <em>moment.</em></h1>
-          <p>Take your photos, then dress up your strip with colours, stickers and words until it feels like you.</p>
-          <div className="booth-tip">
-            <span>✦</span>
-            <div>
-              <strong>A tiny tip</strong>
-              <br />
-              Find a bright spot, frame your shot, and let the countdown do its thing.
-            </div>
-          </div>
-        </div>
 
         <div className="studio-card">
           <div className="studio-topline" inert={immersive}>

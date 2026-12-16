@@ -14,3 +14,7 @@
 @media (min-width: 761px) and (max-width: 1000px) { .landing .template-grid { grid-template-columns: 1fr 1fr; } }
 @media (prefers-reduced-motion: reduce) { .float, .reveal { animation: none; } }
 .landing .nav-links a.nav-cta { color: #fff; }
+
+/* hides the photo and sparkle on landing pagey */
+.photo-real::before, .photo-real::after { display: none; }
+.photo-real img { width: 100%; height: 100%; object-fit: cover; }

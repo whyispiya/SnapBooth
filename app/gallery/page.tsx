@@ -5,7 +5,7 @@ export default function GalleryPage() {
   return (
     <main className="page-shell">
       <header className="site-header">
-        <Link href="/" className="brand"><span className="brand-mark"><Camera size={18} /></span> snapbooth<span style={{ color: "#c18495" }}>.</span></Link>
+        <Link href="/" className="brand"><span className="brand-mark"><Camera size={18} /></span> snapbooth</Link>
         <Link href="/" className="text-link"><ArrowLeft size={14} style={{ display: "inline", verticalAlign: "middle" }} /> Back home</Link>
       </header>
       <section className="placeholder-page">

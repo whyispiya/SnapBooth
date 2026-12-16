@@ -17,7 +17,7 @@ export default function Home() {
   return (
     <main className="page-shell landing">
       <header className="site-header">
-        <Link href="/" className="brand"><span className="brand-mark"><Camera size={18} /></span> snapbooth.</Link>
+        <Link href="/" className="brand"><span className="brand-mark"><Camera size={18} /></span> snapbooth</Link>
         <nav className="nav-links">
           <a href="#features">Features</a>
           <a href="#how">How it works</a>
@@ -36,12 +36,16 @@ export default function Home() {
           {["back", "front"].map((side) => (
             <div key={side} className={`float ${side}`}>
               <div className="photo-strip">
-                {["🥰", "✌️", "😜"].map((face) => <div key={face} className="photo-frame"><span className="frame-emoji">{face}</span></div>)}
-                <div className="strip-label">good times</div>
+                {["/pic1.jpg", "/pic2.jpg", "/pic3.jpg"].map((src) => (
+                <div key={src} className="photo-frame photo-real">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={src} alt="" />
+                  </div>
+                  ))}
+                <div className="strip-label">snapbooth</div>
               </div>
             </div>
           ))}
-          <span className="sparkle one">✦</span><span className="sparkle two">✦</span><span className="sparkle three">♡</span>
         </div>
       </section>
 
